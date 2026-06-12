@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PolarWatch - Secure Login</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <style>
+    #login-overlay { position: relative !important; background: transparent !important; height: 100vh; }
+  </style>
+</head>
+<body style="margin:0; overflow:hidden;">
+  <video id="bg-video" autoplay loop muted playsinline style="position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;z-index:0;pointer-events:none;opacity:1.0;">
+    <source src="bg.mp4" type="video/mp4">
+  </video>
+  
+  <div id="login-overlay">
+    <div class="login-box">
+      <div class="login-header">
+        <h2>SECURE ACCESS</h2>
+        <p>PolarWatch Authentication Proxy</p>
+      </div>
+      <div class="login-group">
+        <label>User Role</label>
+        <select id="login-role">
+          <option value="researcher">Authorized Researcher</option>
+          <option value="individual">Public Individual</option>
+
+        </select>
+      </div>
+      <div class="login-group">
+        <label>Username</label>
+        <input type="text" id="login-user" placeholder="e.g. NOAA-8832">
+      </div>
+      <div class="login-group">
+        <label>Password</label>
+        <input type="password" id="login-pass" placeholder="••••••••">
+      </div>
+      <button class="login-btn" onclick="executeLogin()">INITIALIZE CONNECTION</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script src="js/login.js"></script>
+</body>
+</html>

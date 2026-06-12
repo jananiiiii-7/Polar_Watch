@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PolarWatch v2 — AI Polar Ecosystem Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- Heatmap Plugin -->
+<script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<!-- Background Video Setup -->
+<!-- 
+  To use a dynamic video wallpaper:
+  1. Place your video file (e.g., "ocean_bg.mp4") in your project folder.
+  2. Uncomment the <source> tag inside the <video> element below and update the 'src'.
+-->
+<video id="bg-video" autoplay loop muted playsinline style="position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;z-index:0;pointer-events:none;opacity:1.0;">
+  <source src="bg.mp4" type="video/mp4">
+</video>
+
+<!-- 
+<canvas id="bg-canvas"></canvas>
+<div class="aurora"></div> 
+-->
+
+<!-- ALERT BANNER -->
+<div id="alert-banner">
+  <span id="alert-text">SYSTEM READY — SELECT A STATION OR ENTER VALUES MANUALLY</span>
+  <span onclick="dismissAlert()">✕</span>
+</div>
+
+<!-- FLOATING CHAT BUTTON -->
+<div id="chat-toggle-btn" class="hidden" onclick="toggleChatPanel()">💬</div>
+
+<!-- LIVE RESEARCHER CHAT PANEL -->
+<div id="chat-panel">
+  <div class="chat-header">
+    <h3 id="chat-region-title">Live Comm Link: Region</h3>
+    <button class="chat-close" onclick="toggleChatPanel()">✕</button>
+  </div>
+  <div id="active-collaborators" style="padding: 10px 20px; border-bottom: 1px solid var(--border); background:rgba(0,0,0,0.2); display:flex; gap: 8px; align-items: center;">
+    <span style="font-size:8px;letter-spacing:1px;color:var(--muted);text-transform:uppercase;">Active:</span>
+    <div id="collab-avatars" style="display:flex; gap:6px;"></div>
+  </div>
+  <div class="chat-messages" id="chat-messages">
+    <div style="font-size:9px;color:rgba(180,220,235,.4);text-transform:uppercase;text-align:center;margin-top:20px;">
+      Awaiting Secure DB Connection...
+    </div>
+  </div>
+  <div class="chat-input-area">
+    <input type="text" id="chat-input" class="chat-input" placeholder="Type message..." disabled />
+    <button class="chat-send-btn" id="chat-send-btn" disabled>SEND</button>
+  </div>
+</div>
+
+<div class="shell">
+<!-- ══════════════ HEADER ══════════════ -->
+<header>
+  <div class="hlogo">
+    <div class="hlogo-icon">🧊</div>
+    <div>
+      <h1>POLARWATCH</h1>
+      <p>AI Polar Ecosystem Intelligence · v2.0</p>
+    </div>
+  </div>
+  <div class="hstatus">
+    <div class="hchip"><div class="dot g"></div>Satellite Feed</div>
+    <div class="hchip"><div class="dot y"></div>10 Stations</div>
+    <div class="hchip"><div class="dot r"></div>Model Active</div>
+    <div id="backend-badge" class="offline">⚡ Demo Mode</div>
+    <div class="hclock" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<!-- ══════════════ MAIN ══════════════ -->
+<div class="main">
+
+<!-- ════ LEFT PANEL ════ -->
+<div class="panel">
+
+  <div class="slabel">// Station Network</div>
+  <div class="station-list" id="station-list">
+    <!-- injected by JS -->
+  </div>
+
+  <div class="slabel">// Manual Override</div>
+  <div class="card">
+    <div class="inp-grid">
+      <div class="inp-group">
+        <label>🌡 Temperature</label>
+        <div class="inp-wrap"><span class="unit">°C</span><input type="number" id="i-temp" value="2.3" step="0.1"/></div>
+        <div class="inp-hint">−2 to 10 °C</div>
+      </div>
+      <div class="inp-group">
+        <label>🧂 Salinity</label>
+        <div class="inp-wrap"><span class="unit">ppt</span><input type="number" id="i-sal" value="34.2" step="0.1"/></div>
+        <div class="inp-hint">28–37 ppt</div>
+      </div>
+      <div class="inp-group">
+        <label>🟢 Chlorophyll</label>
+        <div class="inp-wrap"><span class="unit">μg/L</span><input type="number" id="i-chl" value="1.7" step="0.1"/></div>
+        <div class="inp-hint">0.1–5 μg/L</div>
+      </div>
+      <div class="inp-group">
+        <label>⚗️ Nutrients</label>
+        <div class="inp-wrap"><span class="unit">μM</span><input type="number" id="i-nut" value="0.8" step="0.1"/></div>
+        <div class="inp-hint">0.1–2 μM</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slabel">// Live Sensor Echo</div>
+  <div class="sensor-grid">
+    <div class="smini"><div class="sm-lbl">Temperature</div><div class="sm-val" id="sv-t">2.3°C</div><div class="sm-bar"><div class="sm-fill" id="sf-t" style="width:32%"></div></div></div>
+    <div class="smini"><div class="sm-lbl">Salinity</div><div class="sm-val" id="sv-s">34.2ppt</div><div class="sm-bar"><div class="sm-fill" id="sf-s" style="width:65%"></div></div></div>
+    <div class="smini"><div class="sm-lbl">Chlorophyll</div><div class="sm-val" id="sv-c">1.7μg/L</div><div class="sm-bar"><div class="sm-fill" id="sf-c" style="width:34%"></div></div></div>
+    <div class="smini"><div class="sm-lbl">Nutrients</div><div class="sm-val" id="sv-n">0.8μM</div><div class="sm-bar"><div class="sm-fill" id="sf-n" style="width:40%"></div></div></div>
+  </div>
+
+  <button class="predict-btn" id="predict-btn" onclick="runPrediction()">
+    <div class="scan-line"></div>
+    <span id="btn-txt">⚡ ANALYZE ECOSYSTEM</span>
+  </button>
+
+  <!-- RESULTS -->
+  <div class="slabel">// AI Output</div>
+
+  <div class="result-row hidden" id="r-metrics">
+    <div class="metric" id="m-plankton"><div class="m-label">Plankton Conc.</div><div class="m-val" id="v-plankton">—<span class="u">cells/L</span></div></div>
+    <div class="metric"><div class="m-label">Risk Score</div><div class="m-val" id="v-score">—<span class="u">/100</span></div></div>
+  </div>
+
+  <div class="bloom-wrap hidden" id="r-bloom">
+    <div class="bloom-top"><span>Bloom Probability</span><span class="bloom-pct" id="v-bloom">—</span></div>
+    <div class="bloom-track"><div class="bloom-fill" id="bloom-fill"></div></div>
+  </div>
+
+  <div class="risk-card hidden" id="r-risk">
+    <div class="rbadge" id="v-risk">—</div>
+    <div class="rmsg" id="v-msg">—</div>
+  </div>
+
+  <!-- Feature 11: Activity Feed -->
+  <div class="slabel">// Research Activity Feed</div>
+  <div class="card" id="activity-feed" style="max-height:80px; overflow-y:auto; font-size:8px; line-height:1.5;">
+  </div>
+
+  <!-- SIM -->
+  <div class="slabel">// Simulation Feed</div>
+  <div class="card">
+    <div class="sim-header">
+      <span class="sim-title">Sensor Network Stream</span>
+      <button class="sim-toggle" id="sim-toggle" onclick="toggleSim()">▶ Start</button>
+    </div>
+    <div class="sim-feed" id="sim-feed">
+      <div class="sfl"><span class="st">SYS:</span><span>Awaiting activation…</span></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ════ MAP ════ -->
+<div class="map-shell">
+  <div id="map"></div>
+  
+  <!-- Feature 6 & 8: Station Detail Panel and Notes -->
+  <div id="station-detail-panel" class="hidden" style="position:absolute; top:15px; right:15px; z-index:1000; background:rgba(10,15,25,0.95); padding:15px; border:1px solid var(--border); border-radius:8px; width:240px; backdrop-filter:blur(5px);">
+      <h4 id="sd-name" style="color:var(--glow); margin-bottom:10px; font-family:'Orbitron',sans-serif;font-size:11px;">Select a Station</h4>
+      <div style="font-size:9.5px; color:var(--muted); margin-bottom:10px; line-height:1.6;">
+          <div style="display:flex; justify-content:space-between"><span>Temp:</span> <span id="sd-temp">--</span></div>
+          <div style="display:flex; justify-content:space-between"><span>Salinity:</span> <span id="sd-sal">--</span></div>
+          <div style="display:flex; justify-content:space-between"><span>Chlorophyll:</span> <span id="sd-chl">--</span></div>
+          <div style="display:flex; justify-content:space-between"><span>Nutrients:</span> <span id="sd-nut">--</span></div>
+          <div style="display:flex; justify-content:space-between; margin-top:4px; padding-top:4px; border-top:1px solid rgba(255,255,255,0.1);"><span>Risk:</span> <strong id="sd-risk" style="color:var(--glow)">--</strong></div>
+      </div>
+      
+      <div style="font-size:8px; color:var(--glow); margin-bottom:2px;">Recent Predictions</div>
+      <canvas id="sd-mini-chart" style="width:100%; height:50px; margin-bottom:10px;"></canvas>
+      
+      <div style="border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;">
+          <div style="font-size:9px; color:var(--glow2); margin-bottom:5px;">Researcher Notes</div>
+          <div id="sd-notes" style="font-size:9px; max-height:70px; overflow-y:auto; margin-bottom:8px; color:rgba(255,255,255,0.7); display:flex; flex-direction:column; gap:4px;"></div>
+          <input type="text" id="sd-note-input" placeholder="Type and press Enter..." style="width:100%; font-size:9px; padding:6px; background:rgba(255,255,255,0.05); border:1px solid rgba(0,210,255,0.2); color:#fff; border-radius:4px;" onkeypress="if(event.key==='Enter') addResearcherNote()"/>
+      </div>
+  </div>
+
+  <div class="map-overlay">
+    <div class="mc tl"></div><div class="mc tr"></div>
+    <div class="mc bl"></div><div class="mc br"></div>
+    <div class="map-hud-tl">// POLAR OCEAN SENSOR NETWORK — LIVE</div>
+    <div class="map-coords">
+      <div id="m-lat">LAT: —</div>
+      <div id="m-lon">LON: —</div>
+      <div id="m-zoom">ZOOM: 3</div>
+    </div>
+    <div class="map-src" id="map-src">Data: NOAA ERDDAP · WOA Climatology</div>
+  </div>
+</div>
+
+<!-- ════ RIGHT PANEL — TABBED CHARTS ════ -->
+<div class="charts-panel">
+
+  <!-- Tab bar -->
+  <div class="chart-tabs border-b">
+    <button class="ctab active" onclick="switchTab('gauge')">🎯 Gauge</button>
+    <button class="ctab" onclick="switchTab('bloom')">🌊 Bloom</button>
+    <button class="ctab" onclick="switchTab('radar')">🕸 Radar</button>
+    <button class="ctab" onclick="switchTab('risk')">⚠ Risk</button>
+    <button class="ctab" onclick="switchTab('seasons')">📅 Seasons</button>
+    <button class="ctab" onclick="switchTab('regions')">🗺 Regions</button>
+    <button class="ctab" onclick="switchTab('anomalies')">📈 Anomalies</button>
+  </div>
+
+  <!-- ── PANE 1: GAUGE ── -->
+  <div class="chart-pane active" id="pane-gauge">
+    <div class="gauge-pane-wrap">
+      <div class="gauge-pane-title">// Ecosystem Risk Score</div>
+      <canvas id="gaugeCanvas"></canvas>
+      <div class="gauge-reading">
+        <div class="gnum" id="gauge-val">—</div>
+        <div class="glabel">Risk Score / 100</div>
+        <div class="grisk unknown" id="gauge-risk-badge">AWAITING DATA</div>
+      </div>
+    </div>
+    <div class="gauge-msg">
+      <div class="gm-label">AI Message</div>
+      <div id="gauge-msg-text" style="font-size:10.5px;line-height:1.7;color:rgba(180,220,235,.65);">
+        Select a station or enter values and click Analyze to get a risk assessment.
+      </div>
+    </div>
+    <!-- Trend chart inside gauge tab -->
+    <div style="padding:0 24px 20px;">
+      <div style="font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:2px;color:var(--glow);text-transform:uppercase;opacity:.7;margin-bottom:10px;">Plankton Trend — Last 10 Readings</div>
+      <canvas id="trendChart" style="max-height:120px;"></canvas>
+    </div>
+  </div>
+
+  <!-- ── PANE 2: BLOOM ── -->
+  <div class="chart-pane" id="pane-bloom">
+    <div class="bloom-pane-wrap">
+      <div class="gauge-pane-title">// Bloom Probability</div>
+      <div class="bloom-big-pct" id="bloom-big-pct">—%</div>
+      <div class="bloom-big-label">Probability of Harmful Plankton Bloom</div>
+      <div class="bloom-big-track">
+        <div class="bloom-big-fill" id="bloom-big-fill"></div>
+      </div>
+      <div class="bloom-segments">
+        <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span>
+      </div>
+      <div class="bloom-legend">
+        <div class="bl-item low">
+          <div class="bi-range">0–40%</div>
+          <div class="bi-lbl">Low Risk</div>
+        </div>
+        <div class="bl-item moderate">
+          <div class="bi-range">40–70%</div>
+          <div class="bi-lbl">Moderate</div>
+        </div>
+        <div class="bl-item high">
+          <div class="bi-range">70–100%</div>
+          <div class="bi-lbl">High Risk</div>
+        </div>
+      </div>
+      <!-- Plankton concentration metric -->
+      <div style="margin-top:24px;background:rgba(0,25,50,.4);border:1px solid var(--border);border-radius:9px;padding:16px 18px;">
+        <div style="font-size:8px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:6px;">Predicted Plankton Concentration</div>
+        <div style="font-family:'Orbitron',sans-serif;font-size:38px;font-weight:900;color:var(--glow);" id="bloom-conc-val">—</div>
+        <div style="font-size:9px;color:var(--muted);margin-top:2px;">cells / litre</div>
+        <div style="margin-top:10px;font-size:9px;color:rgba(180,220,235,.45);line-height:1.6;">
+          Threshold: <span style="color:var(--low)">Low &lt;200</span> ·
+          <span style="color:var(--warn)">Moderate 200–400</span> ·
+          <span style="color:var(--danger)">High &gt;400</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PANE 3: RADAR ── -->
+  <div class="chart-pane" id="pane-radar">
+    <div class="radar-pane-wrap">
+      <div class="gauge-pane-title">// Ocean Parameters Radar</div>
+      <canvas id="radarChart" style="max-height:260px;"></canvas>
+      <div class="radar-stats">
+        <div class="rstat">
+          <div class="rstat-label">Temperature</div>
+          <div class="rstat-val" id="rs-temp">—<span class="rstat-unit">°C</span></div>
+          <div class="rstat-bar"><div class="rstat-fill" id="rf-temp" style="width:0%;background:#00d2ff;"></div></div>
+        </div>
+        <div class="rstat">
+          <div class="rstat-label">Salinity</div>
+          <div class="rstat-val" id="rs-sal">—<span class="rstat-unit">ppt</span></div>
+          <div class="rstat-bar"><div class="rstat-fill" id="rf-sal" style="width:0%;background:#00e5a0;"></div></div>
+        </div>
+        <div class="rstat">
+          <div class="rstat-label">Chlorophyll</div>
+          <div class="rstat-val" id="rs-chl">—<span class="rstat-unit">μg/L</span></div>
+          <div class="rstat-bar"><div class="rstat-fill" id="rf-chl" style="width:0%;background:#ffd93d;"></div></div>
+        </div>
+        <div class="rstat">
+          <div class="rstat-label">Nutrients</div>
+          <div class="rstat-val" id="rs-nut">—<span class="rstat-unit">μM</span></div>
+          <div class="rstat-bar"><div class="rstat-fill" id="rf-nut" style="width:0%;background:#ff9f43;"></div></div>
+        </div>
+      </div>
+      <!-- Feature importance inside radar tab -->
+      <div style="margin-top:20px;">
+        <div style="font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:2px;color:var(--glow);text-transform:uppercase;opacity:.7;margin-bottom:10px;">Feature Importance (Random Forest)</div>
+        <canvas id="featChart" style="max-height:130px;"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PANE 4: RISK / ALERT ── -->
+  <div class="chart-pane" id="pane-risk">
+    <div class="alert-pane-wrap">
+      <div class="gauge-pane-title">// Ecosystem Risk Indicator</div>
+
+      <div class="big-alert unknown" id="big-alert-card">
+        <div class="ba-icon" id="ba-icon">🌊</div>
+        <div class="ba-level" id="ba-level">AWAITING ANALYSIS</div>
+        <div class="ba-msg" id="ba-msg">Select a station on the map or enter ocean parameters manually, then click Analyze.</div>
+        <div class="ba-score-row">
+          <span class="ba-score-label">Risk Score</span>
+          <span class="ba-score" id="ba-score">—/100</span>
+        </div>
+      </div>
+
+      <div class="explain-full" id="r-explain">
+        <div class="ef-title">// AI Explainability</div>
+        <div id="explain-text">Analysis not yet run. The model will explain its prediction here after you click Analyze.</div>
+      </div>
+
+      <!-- Alert log -->
+      <div>
+        <div style="font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:2.5px;color:var(--glow);text-transform:uppercase;opacity:.7;margin-bottom:8px;">// Alert Log</div>
+        <div class="alog-full" id="alert-log">
+          <div class="alog-row"><span class="at">INIT</span><span class="av">System online. Awaiting first prediction.</span></div>
+        </div>
+      </div>
+
+      <div class="source-badge" id="source-badge" style="font-size:7.5px;letter-spacing:1px;color:rgba(0,210,255,.3);text-align:center;padding:4px 0;text-transform:uppercase;">Source: Demo Mode</div>
+    </div>
+  </div>
+
+  <!-- ── PANE 5: SEASONS (Lunar/Seasonal) ── -->
+  <div class="chart-pane" id="pane-seasons">
+    <div class="radar-pane-wrap">
+      <div class="gauge-pane-title">// Seasonal & Lunar Bloom Trends</div>
+      <div style="font-size:9px;color:var(--muted);margin-bottom:12px;text-align:center;">
+        Forecasted probability variations.
+        <div style="display:flex;justify-content:center;gap:5px;margin-top:8px;">
+          <button class="sim-toggle active" onclick="updateSeasonalChart('1d', this)">1 Day</button>
+          <button class="sim-toggle" onclick="updateSeasonalChart('1m', this)">1 Month</button>
+          <button class="sim-toggle" onclick="updateSeasonalChart('6m', this)">6 Months</button>
+          <button class="sim-toggle" onclick="updateSeasonalChart('1y', this)">1 Year</button>
+        </div>
+      </div>
+      <canvas id="seasonalChart" style="max-height:220px;"></canvas>
+    </div>
+  </div>
+
+  <!-- ── PANE 6: REGIONS (Comparison) ── -->
+  <div class="chart-pane" id="pane-regions">
+    <div class="radar-pane-wrap">
+      <div class="gauge-pane-title">// Ocean Region Comparison</div>
+      <div style="font-size:9px;color:var(--muted);margin-bottom:12px;text-align:center;">Comparing active station with baseline Arctic & Antarctic averages.</div>
+      <canvas id="regionChart" style="max-height:220px;"></canvas>
+    </div>
+  </div>
+
+  <!-- ── PANE 7: ANOMALIES ── -->
+  <div class="chart-pane" id="pane-anomalies">
+    <div class="radar-pane-wrap">
+      <div class="gauge-pane-title">// Anomaly Detection Tracker</div>
+      <div style="font-size:9px;color:var(--muted);margin-bottom:12px;text-align:center;">Identifying statistical outliers and high-risk environmental shifts.</div>
+      <canvas id="anomalyChart" style="max-height:220px;"></canvas>
+    </div>
+  </div>
+
+</div>
+</div><!-- /main -->
+</div><!-- /shell -->
+
+<!-- WILDLIFE -->
+<div id="wildlife-stage"></div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script src="js/app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+</head>
+<body>
+
+<!-- Background Video Setup -->
+<!-- 
+  To use a dynamic video wallpaper:
+  1. Place your video file (e.g., "ocean_bg.mp4") in your project folder.
+  2. Uncomment the <source> tag inside the <video> element below and update the 'src'.
+-->
+<video id="bg-video" autoplay loop muted playsinline style="position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;z-index:0;pointer-events:none;opacity:1.0;">
+  <source src="bg.mp4" type="video/mp4">
+</video>
+
+<!-- 
+<canvas id="bg-canvas"></canvas>
+<div class="aurora"></div> 
+-->
+
+<!-- ALERT BANNER -->
+<div id="alert-banner">
+  <span id="alert-text">SYSTEM READY — SELECT A STATION OR ENTER VALUES MANUALLY</span>
+  <span onclick="dismissAlert()">✕</span>
+</div>
+
+<!-- REPORT MODAL -->
+<div id="report-overlay" class="hidden">
+  <div class="report-box">
+    <div class="login-header">
+      <h2>ECOSYSTEM SUMMARY REPORT</h2>
+      <p id="report-timestamp" style="font-family:'DM Mono';color:var(--muted);font-size:10px;letter-spacing:1px;text-transform:uppercase;">Generated: --</p>
+    </div>
+    <div class="report-content" id="report-body">
+      <!-- Generated via JS -->
+    </div>
+    <div style="display:flex;gap:10px;margin-top:20px;">
+      <button class="login-btn" style="flex:1;" onclick="dismissReport()">CLOSE</button>
+      <button class="login-btn" style="flex:1;background:rgba(0,229,160,.15);border-color:#00e5a0;color:#00e5a0;" onclick="window.print()">🖨 PRINT/SAVE PDF</button>
+    </div>
+  </div>
+</div>
+
+<div class="shell">
+<!-- ══════════════ HEADER ══════════════ -->
+<header>
+  <div class="hlogo">
+    <div class="hlogo-icon">🧊</div>
+    <div>
+      <h1>POLARWATCH</h1>
+      <p>AI Polar Ecosystem Intelligence · v2.0</p>
+    </div>
+  </div>
+  <div class="hstatus">
+    <div class="hchip"><div class="dot g"></div>Satellite Feed</div>
+    <div class="hchip"><div class="dot y"></div>10 Stations</div>
+    <div class="hchip"><div class="dot r"></div>Model Active</div>
+    <div id="backend-badge" class="offline">⚡ Demo Mode</div>
+    <div class="hclock" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<!-- ══════════════ MAIN ══════════════ -->
+<div class="main">
+
+<!-- ════ LEFT PANEL ════ -->
+<div class="panel">
+
+  <div class="slabel">// Station Network</div>
+  <div class="station-list" id="station-list">
+    <!-- injected by JS -->
+  </div>
+
+  <div class="slabel">// Manual Override</div>
+  <div class="card">
+    <div class="inp-grid">
+      <div class="inp-group">
+        <label>🌡 Temperature</label>
+        <div class="inp-wrap"><span class="unit">°C</span><input type="number" id="i-temp" value="2.3" step="0.1"/></div>
+        <div class="inp-hint">−2 to 10 °C</div>
+      </div>
+      <div class="inp-group">
+        <label>🧂 Salinity</label>
+        <div class="inp-wrap"><span class="unit">ppt</span><input type="number" id="i-sal" value="34.2" step="0.1"/></div>
+        <div class="inp-hint">28–37 ppt</div>
+      </div>
+      <div class="inp-group">
+        <label>🟢 Chlorophyll</label>
+        <div class="inp-wrap"><span class="unit">μg/L</span><input type="number" id="i-chl" value="1.7" step="0.1"/></div>
+        <div class="inp-hint">0.1–5 μg/L</div>
+      </div>
+      <div class="inp-group">
+        <label>⚗️ Nutrients</label>
+        <div class="inp-wrap"><span class="unit">μM</span><input type="number" id="i-nut" value="0.8" step="0.1"/></div>
+        <div class="inp-hint">0.1–2 μM</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slabel">// Live Sensor Echo</div>
+  <div class="sensor-grid">
+    <div class="smini"><div class="sm-lbl">Temperature</div><div class="sm-val" id="sv-t">2.3°C</div><div class="sm-bar"><div class="sm-fill" id="sf-t" style="width:32%"></div></div></div>
+    <div class="smini"><div class="sm-lbl">Salinity</div><div class="sm-val" id="sv-s">34.2ppt</div><div class="sm-bar"><div class="sm-fill" id="sf-s" style="width:65%"></div></div></div>
+    <div class="smini"><div class="sm-lbl">Chlorophyll</div><div class="sm-val" id="sv-c">1.7μg/L</div><div class="sm-bar"><div class="sm-fill" id="sf-c" style="width:34%"></div></div></div>
+    <div class="smini"><div class="sm-lbl">Nutrients</div><div class="sm-val" id="sv-n">0.8μM</div><div class="sm-bar"><div class="sm-fill" id="sf-n" style="width:40%"></div></div></div>
+  </div>
+
+  <button class="predict-btn" id="predict-btn" onclick="runPrediction()">
+    <div class="scan-line"></div>
+    <span id="btn-txt">⚡ ANALYZE ECOSYSTEM</span>
+  </button>
+
+  <!-- RESULTS -->
+  <div class="slabel">// AI Output</div>
+
+  <div class="result-row hidden" id="r-metrics">
+    <div class="metric" id="m-plankton"><div class="m-label">Plankton Conc.</div><div class="m-val" id="v-plankton">—<span class="u">cells/L</span></div></div>
+    <div class="metric"><div class="m-label">Risk Score</div><div class="m-val" id="v-score">—<span class="u">/100</span></div></div>
+  </div>
+
+  <div class="bloom-wrap hidden" id="r-bloom">
+    <div class="bloom-top"><span>Bloom Probability</span><span class="bloom-pct" id="v-bloom">—</span></div>
+    <div class="bloom-track"><div class="bloom-fill" id="bloom-fill"></div></div>
+  </div>
+
+  <div class="risk-card hidden" id="r-risk">
+    <div class="rbadge" id="v-risk">—</div>
+    <div class="rmsg" id="v-msg">—</div>
+  </div>
+
+  <!-- SIM -->
+  <div class="slabel">// Simulation Feed</div>
+  <div class="card">
+    <div class="sim-header">
+      <span class="sim-title">Sensor Network Stream</span>
+      <button class="sim-toggle" id="sim-toggle" onclick="toggleSim()">▶ Start</button>
+    </div>
+    <div class="sim-feed" id="sim-feed">
+      <div class="sfl"><span class="st">SYS:</span><span>Awaiting activation…</span></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ════ MAP ════ -->
+<div class="map-shell">
+  <div id="map"></div>
+  <div class="map-overlay">
+    <div class="mc tl"></div><div class="mc tr"></div>
+    <div class="mc bl"></div><div class="mc br"></div>
+    <div class="map-hud-tl">// POLAR OCEAN SENSOR NETWORK — LIVE</div>
+    <div class="map-coords">
+      <div id="m-lat">LAT: —</div>
+      <div id="m-lon">LON: —</div>
+      <div id="m-zoom">ZOOM: 3</div>
+    </div>
+    <div class="map-src" id="map-src">Data: NOAA ERDDAP · WOA Climatology</div>
+  </div>
+</div>
+
+<!-- ════ RIGHT PANEL — TABBED CHARTS ════ -->
+<div class="charts-panel">
+
+  <!-- Tab bar -->
+  <div class="chart-tabs border-b">
+    <button class="ctab active" onclick="switchTab('gauge')">🎯 Gauge</button>
+    <button class="ctab" onclick="switchTab('bloom')">🌊 Bloom</button>
+    <button class="ctab" onclick="switchTab('radar')">🕸 Radar</button>
+    <button class="ctab" onclick="switchTab('risk')">⚠ Risk</button>
+    <button class="ctab" onclick="switchTab('seasons')">📅 Seasons</button>
+    <button class="ctab" onclick="switchTab('regions')">🗺 Regions</button>
+    <button class="ctab" onclick="switchTab('anomalies')">📈 Anomalies</button>
+  </div>
+
+  <!-- ── PANE 1: GAUGE ── -->
+  <div class="chart-pane active" id="pane-gauge">
+    <div class="gauge-pane-wrap">
+      <div class="gauge-pane-title">// Ecosystem Risk Score</div>
+      <canvas id="gaugeCanvas"></canvas>
+      <div class="gauge-reading">
+        <div class="gnum" id="gauge-val">—</div>
+        <div class="glabel">Risk Score / 100</div>
+        <div class="grisk unknown" id="gauge-risk-badge">AWAITING DATA</div>
+      </div>
+    </div>
+    <div class="gauge-msg">
+      <div class="gm-label">AI Message</div>
+      <div id="gauge-msg-text" style="font-size:10.5px;line-height:1.7;color:rgba(180,220,235,.65);">
+        Select a station or enter values and click Analyze to get a risk assessment.
+      </div>
+    </div>
+    <!-- Trend chart inside gauge tab -->
+    <div style="padding:0 24px 20px;">
+      <div style="font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:2px;color:var(--glow);text-transform:uppercase;opacity:.7;margin-bottom:10px;">Plankton Trend — Last 10 Readings</div>
+      <canvas id="trendChart" style="max-height:120px;"></canvas>
+    </div>
+  </div>
+
+  <!-- ── PANE 2: BLOOM ── -->
+  <div class="chart-pane" id="pane-bloom">
+    <div class="bloom-pane-wrap">
+      <div class="gauge-pane-title">// Bloom Probability</div>
+      <div class="bloom-big-pct" id="bloom-big-pct">—%</div>
+      <div class="bloom-big-label">Probability of Harmful Plankton Bloom</div>
+      <div class="bloom-big-track">
+        <div class="bloom-big-fill" id="bloom-big-fill"></div>
+      </div>
+      <div class="bloom-segments">
+        <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span>
+      </div>
+      <div class="bloom-legend">
+        <div class="bl-item low">
+          <div class="bi-range">0–40%</div>
+          <div class="bi-lbl">Low Risk</div>
+        </div>
+        <div class="bl-item moderate">
+          <div class="bi-range">40–70%</div>
+          <div class="bi-lbl">Moderate</div>
+        </div>
+        <div class="bl-item high">
+          <div class="bi-range">70–100%</div>
+          <div class="bi-lbl">High Risk</div>
+        </div>
+      </div>
+      <!-- Plankton concentration metric -->
+      <div style="margin-top:24px;background:rgba(0,25,50,.4);border:1px solid var(--border);border-radius:9px;padding:16px 18px;">
+        <div style="font-size:8px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:6px;">Predicted Plankton Concentration</div>
+        <div style="font-family:'Orbitron',sans-serif;font-size:38px;font-weight:900;color:var(--glow);" id="bloom-conc-val">—</div>
+        <div style="font-size:9px;color:var(--muted);margin-top:2px;">cells / litre</div>
+        <div style="margin-top:10px;font-size:9px;color:rgba(180,220,235,.45);line-height:1.6;">
+          Threshold: <span style="color:var(--low)">Low &lt;200</span> ·
+          <span style="color:var(--warn)">Moderate 200–400</span> ·
+          <span style="color:var(--danger)">High &gt;400</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PANE 3: RADAR ── -->
+  <div class="chart-pane" id="pane-radar">
+    <div class="radar-pane-wrap">
+      <div class="gauge-pane-title">// Ocean Parameters Radar</div>
+      <canvas id="radarChart" style="max-height:260px;"></canvas>
+      <div class="radar-stats">
+        <div class="rstat">
+          <div class="rstat-label">Temperature</div>
+          <div class="rstat-val" id="rs-temp">—<span class="rstat-unit">°C</span></div>
+          <div class="rstat-bar"><div class="rstat-fill" id="rf-temp" style="width:0%;background:#00d2ff;"></div></div>
+        </div>
+        <div class="rstat">
+          <div class="rstat-label">Salinity</div>
+          <div class="rstat-val" id="rs-sal">—<span class="rstat-unit">ppt</span></div>
+          <div class="rstat-bar"><div class="rstat-fill" id="rf-sal" style="width:0%;background:#00e5a0;"></div></div>
+        </div>
+        <div class="rstat">
+          <div class="rstat-label">Chlorophyll</div>
+          <div class="rstat-val" id="rs-chl">—<span class="rstat-unit">μg/L</span></div>
+          <div class="rstat-bar"><div class="rstat-fill" id="rf-chl" style="width:0%;background:#ffd93d;"></div></div>
+        </div>
+        <div class="rstat">
+          <div class="rstat-label">Nutrients</div>
+          <div class="rstat-val" id="rs-nut">—<span class="rstat-unit">μM</span></div>
+          <div class="rstat-bar"><div class="rstat-fill" id="rf-nut" style="width:0%;background:#ff9f43;"></div></div>
+        </div>
+      </div>
+      <!-- Feature importance inside radar tab -->
+      <div style="margin-top:20px;">
+        <div style="font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:2px;color:var(--glow);text-transform:uppercase;opacity:.7;margin-bottom:10px;">Feature Importance (Random Forest)</div>
+        <canvas id="featChart" style="max-height:130px;"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PANE 4: RISK / ALERT ── -->
+  <div class="chart-pane" id="pane-risk">
+    <div class="alert-pane-wrap">
+      <div class="gauge-pane-title">// Ecosystem Risk Indicator</div>
+
+      <div class="big-alert unknown" id="big-alert-card">
+        <div class="ba-icon" id="ba-icon">🌊</div>
+        <div class="ba-level" id="ba-level">AWAITING ANALYSIS</div>
+        <div class="ba-msg" id="ba-msg">Select a station on the map or enter ocean parameters manually, then click Analyze.</div>
+        <div class="ba-score-row">
+          <span class="ba-score-label">Risk Score</span>
+          <span class="ba-score" id="ba-score">—/100</span>
+        </div>
+      </div>
+
+      <div class="explain-full" id="r-explain">
+        <div class="ef-title">// AI Explainability</div>
+        <div id="explain-text">Analysis not yet run. The model will explain its prediction here after you click Analyze.</div>
+      </div>
+
+      <!-- Alert log -->
+      <div>
+        <div style="font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:2.5px;color:var(--glow);text-transform:uppercase;opacity:.7;margin-bottom:8px;">// Alert Log</div>
+        <div class="alog-full" id="alert-log">
+          <div class="alog-row"><span class="at">INIT</span><span class="av">System online. Awaiting first prediction.</span></div>
+        </div>
+      </div>
+
+      <div class="source-badge" id="source-badge" style="font-size:7.5px;letter-spacing:1px;color:rgba(0,210,255,.3);text-align:center;padding:4px 0;text-transform:uppercase;">Source: Demo Mode</div>
+    </div>
+  </div>
+
+  <!-- ── PANE 5: SEASONS (Lunar/Seasonal) ── -->
+  <div class="chart-pane" id="pane-seasons">
+    <div class="radar-pane-wrap">
+      <div class="gauge-pane-title">// Seasonal & Lunar Bloom Trends</div>
+      <div style="font-size:9px;color:var(--muted);margin-bottom:12px;text-align:center;">
+        Forecasted probability variations.
+        <div style="display:flex;justify-content:center;gap:5px;margin-top:8px;">
+          <button class="sim-toggle active" onclick="updateSeasonalChart('1d', this)">1 Day</button>
+          <button class="sim-toggle" onclick="updateSeasonalChart('1m', this)">1 Month</button>
+          <button class="sim-toggle" onclick="updateSeasonalChart('6m', this)">6 Months</button>
+          <button class="sim-toggle" onclick="updateSeasonalChart('1y', this)">1 Year</button>
+        </div>
+      </div>
+      <canvas id="seasonalChart" style="max-height:220px;"></canvas>
+    </div>
+  </div>
+
+  <!-- ── PANE 6: REGIONS (Comparison) ── -->
+  <div class="chart-pane" id="pane-regions">
+    <div class="radar-pane-wrap">
+      <div class="gauge-pane-title">// Ocean Region Comparison</div>
+      <div style="font-size:9px;color:var(--muted);margin-bottom:12px;text-align:center;">Comparing active station with baseline Arctic & Antarctic averages.</div>
+      <canvas id="regionChart" style="max-height:220px;"></canvas>
+    </div>
+  </div>
+
+  <!-- ── PANE 7: ANOMALIES ── -->
+  <div class="chart-pane" id="pane-anomalies">
+    <div class="radar-pane-wrap">
+      <div class="gauge-pane-title">// Anomaly Detection Tracker</div>
+      <div style="font-size:9px;color:var(--muted);margin-bottom:12px;text-align:center;">Identifying statistical outliers and high-risk environmental shifts.</div>
+      <canvas id="anomalyChart" style="max-height:220px;"></canvas>
+    </div>
+  </div>
+
+</div>
+</div><!-- /main -->
+</div><!-- /shell -->
+
+<!-- WILDLIFE -->
+<div id="wildlife-stage"></div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+
+</body>
+</html>
